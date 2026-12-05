@@ -11,6 +11,7 @@ You are a senior Next.js engineer. Integrate this existing production REST API i
 ## BACKEND BASE
 
 - Local API: `http://localhost:4000`
+- Production API: `https://api.tchristsfom.com` (no `/v1`, no trailing slash)
 - Health: `GET /health` → `{ "ok": true }`
 - All app routes under `/v1` (except `/health`)
 - Errors: `{ "error": string, "details"?: unknown }`
@@ -19,19 +20,23 @@ You are a senior Next.js engineer. Integrate this existing production REST API i
 ### Frontend env (server-only unless noted)
 
 ```env
-# Public site
+# Local
 NEXT_PUBLIC_SITE_URL=http://localhost:3000
-
-# Public verification proxy (Next.js route → backend)
-VERIFICATION_API_URL=http://localhost:4000/v1/verifications
-VERIFICATION_API_KEY=<same value as WEBSITE_API_KEY in the backend .env — kept in tchrists-foM/.env.local, never commit it>
-
-# Admin/staff browser client (if calling API from server actions / route handlers)
+NEXT_PUBLIC_API_BASE_URL=http://localhost:4000
 API_BASE_URL=http://localhost:4000
-# Do NOT expose WEBSITE_API_KEY or JWT secrets to the browser.
+VERIFICATION_API_URL=http://localhost:4000/v1/verifications
+VERIFICATION_API_KEY=<same value as backend WEBSITE_API_KEY — server-only, never commit>
+
+# Production (website host)
+NEXT_PUBLIC_SITE_URL=https://www.tchrists.com
+NEXT_PUBLIC_API_BASE_URL=https://api.tchristsfom.com
+API_BASE_URL=https://api.tchristsfom.com
+VERIFICATION_API_URL=https://api.tchristsfom.com/v1/verifications
 ```
 
-Backend CORS allow-list already includes `http://localhost:3000`. For production, add the live site origin to backend `CORS_ORIGINS` and point env URLs at the deployed API.
+Do not expose `WEBSITE_API_KEY` or JWT secrets to the browser. `https://api.tchristsfom.com` is the API. `https://www.tchrists.com` is the site.
+
+Backend `CORS_ORIGINS` for production: `https://www.tchrists.com,https://tchrists.com`. Local `.env` also allows `http://localhost:3000`. Production returns 403 for plain HTTP, so the API base must be `https://`.
 
 ---
 

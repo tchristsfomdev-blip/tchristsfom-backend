@@ -133,7 +133,7 @@ Columns (exact):
 
 1. Web Service, Node 20, build: `npm install && npx prisma generate && npm run build`
 2. Start: `npx prisma migrate deploy && npm start`
-3. Set env vars; ensure `DATABASE_URL` uses SSL
+3. Set env vars; ensure `DATABASE_URL` uses SSL. Public API origin: `https://api.tchristsfom.com`. `CORS_ORIGINS` is the site (`https://www.tchrists.com,https://tchrists.com`), not the API host.
 4. `app.set("trust proxy", 1)` is enabled for correct client IPs
 5. Cron Job for `npm run retention:purge`
 
