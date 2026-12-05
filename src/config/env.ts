@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(["development", "test", "production"]).default("development"),
+  PORT: z.coerce.number().int().positive().default(4000),
+  DATABASE_URL: z.string().min(1),
+  /** Neon direct (non-pooler) URL — required by Prisma Migrate via schema directUrl */
+  DATABASE_URL_UNPOOLED: z.string().min(1),
+  JWT_ACCESS_SECRET: z.string().min(32),
+  JWT_REFRESH_SECRET: z.string().min(32),
+  WEBSITE_API_KEY: z.string().min(16),
+  CORS_ORIGINS: z.string().min(1),
+  VERIFY_RATE_LIMIT_IP_PER_MIN: z.coerce.number().int().positive().default(30),
+  VERIFY_RATE_LIMIT_EMAIL_PER_HOUR: z.coerce.number().int().positive().default(5),
+  LOGIN_RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(900_000),
+  LOGIN_RATE_LIMIT_MAX: z.coerce.number().int().positive().default(10),
+  LOG_LEVEL: z
+    .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
+    .default("info"),
+  NEON_BRANCH: z.string().optional(),
+  NEON_BRANCH_ID: z.string().optional(),
+});
+
+export type Env = z.infer<typeof envSchema>;
+
+export function loadEnv(source: NodeJS.ProcessEnv = process.env): Env {
+  const parsed = envSchema.safeParse(source);
+  if (!parsed.success) {
+    const details = parsed.error.flatten().fieldErrors;
+    const message = `Invalid environment configuration: ${JSON.stringify(details)}`;
+    console.error(message);
+    throw new Error(message);
+  }
+  return parsed.data;
+}
+
+export const env = loadEnv();
+
+
+export const corsOrigins = env.CORS_ORIGINS.split(",")
+  .map((o) => o.trim())
+  .filter(Boolean);

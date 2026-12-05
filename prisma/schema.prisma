@@ -1,0 +1,213 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL")
+  // Neon: pooled for app traffic; direct (unpooled) for migrations
+  directUrl = env("DATABASE_URL_UNPOOLED")
+}
+
+enum UserRole {
+  admin
+  staff
+}
+
+enum UserStatus {
+  active
+  invited
+  deactivated
+}
+
+enum StudentStatus {
+  active
+  inactive
+}
+
+enum CertStatus {
+  pending
+  draft
+  issued
+  revoked
+  active
+}
+
+enum RNr {
+  R
+  NR
+}
+
+enum TermsStatus {
+  draft
+  published
+}
+
+enum VerificationStatus {
+  verified
+  not_verified
+  unable_to_process
+}
+
+model User {
+  id               String     @id @default(cuid())
+  name             String
+  email            String     @unique
+  role             UserRole
+  status           UserStatus @default(invited)
+  passwordHash     String?    @map("password_hash")
+  inviteTokenHash  String?    @map("invite_token_hash")
+  inviteExpiresAt  DateTime?  @map("invite_expires_at")
+  createdAt        DateTime   @default(now()) @map("created_at")
+
+  refreshTokens    RefreshToken[]
+  activityEvents   ActivityEvent[]
+
+  @@map("users")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([tokenHash])
+  @@map("refresh_tokens")
+}
+
+model Student {
+  id          String        @id @default(cuid())
+  name        String
+  email       String?
+  phone       String?
+  studentId   String?       @map("student_id")
+  dateOfBirth DateTime?     @map("date_of_birth") @db.Date
+  status      StudentStatus @default(active)
+  deletedAt   DateTime?     @map("deleted_at")
+  createdAt   DateTime      @default(now()) @map("created_at")
+  updatedAt   DateTime      @updatedAt @map("updated_at")
+
+  certifications StudentCertification[]
+  activityEvents ActivityEvent[]
+  verificationEvents VerificationEvent[]
+
+  @@index([deletedAt, status])
+  @@map("students")
+}
+
+model Certification {
+  id              String   @id @default(cuid())
+  title           String   @unique
+  defaultDuration String   @map("default_duration")
+  active          Boolean  @default(true)
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  studentCertifications StudentCertification[]
+
+  @@map("certifications")
+}
+
+model StudentCertification {
+  id               String     @id @default(cuid())
+  studentId        String     @map("student_id")
+  certificationId  String     @map("certification_id")
+  cpdRef           String     @map("cpd_ref")
+  rNr              RNr        @map("r_nr")
+  srNo             Int        @map("sr_no")
+  duration         String
+  startDate        DateTime   @map("start_date") @db.Date
+  completionDate   DateTime   @map("completion_date") @db.Date
+  certificateNo    String     @unique @map("certificate_no")
+  remarks          String?
+  status           CertStatus @default(pending)
+  issuedAt         DateTime?  @map("issued_at")
+  deletedAt        DateTime?  @map("deleted_at")
+  createdAt        DateTime   @default(now()) @map("created_at")
+  updatedAt        DateTime   @updatedAt @map("updated_at")
+
+  student       Student       @relation(fields: [studentId], references: [id])
+  certification Certification @relation(fields: [certificationId], references: [id])
+
+  @@index([studentId, status])
+  @@index([certificateNo])
+  @@map("student_certifications")
+}
+
+model ActivityEvent {
+  id          String   @id @default(cuid())
+  studentId   String   @map("student_id")
+  at          DateTime @default(now())
+  label       String
+  detail      String
+  actorUserId String?  @map("actor_user_id")
+
+  student Student @relation(fields: [studentId], references: [id])
+  actor   User?   @relation(fields: [actorUserId], references: [id])
+
+  @@index([studentId, at])
+  @@map("activity_events")
+}
+
+model TermsVersion {
+  id                   String      @id @default(cuid())
+  version              Int         @unique
+  content              String
+  status               TermsStatus @default(draft)
+  editor               String
+  updatedAt            DateTime    @updatedAt @map("updated_at")
+  publishedAt          DateTime?   @map("published_at")
+  showOnCertificate    Boolean     @default(false) @map("show_on_certificate")
+  showOnVerification   Boolean     @default(false) @map("show_on_verification")
+  supersededAt         DateTime?   @map("superseded_at")
+
+  @@map("terms_versions")
+}
+
+model OrgSettings {
+  id                       Int      @id @default(1)
+  name                     String   @default("Tchrists FoM")
+  logoUrl                  String?  @map("logo_url")
+  defaultCpdRef            String   @default("") @map("default_cpd_ref")
+  certificateNumberHint    String?  @map("certificate_number_hint")
+  signatoryAuthorised      String   @default("") @map("signatory_authorised")
+  signatoryAcademic        String   @default("") @map("signatory_academic")
+  signatoryAccreditation   String   @default("") @map("signatory_accreditation")
+  updatedAt                DateTime @updatedAt @map("updated_at")
+
+  @@map("org_settings")
+}
+
+model VerificationEvent {
+  id              String             @id @default(cuid())
+  reference       String             @unique
+  requesterName   String             @map("requester_name")
+  requesterOrg    String             @map("requester_org")
+  requesterEmail  String             @map("requester_email")
+  purpose         String
+  studentIdInput  String             @map("student_id_input")
+  status          VerificationStatus
+  ip              String?
+  studentId       String?            @map("student_id")
+  createdAt       DateTime           @default(now()) @map("created_at")
+
+  student Student? @relation(fields: [studentId], references: [id])
+
+  @@index([createdAt])
+  @@index([requesterEmail])
+  @@index([ip])
+  @@map("verification_events")
+}
+
+model SrNoSequence {
+  id    Int @id @default(1)
+  value Int @default(0)
+
+  @@map("sr_no_sequence")
+}
