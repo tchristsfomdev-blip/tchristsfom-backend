@@ -10,7 +10,7 @@
   "scripts": {
     "dev": "env -u DATABASE_URL -u DATABASE_URL_UNPOOLED tsx watch --env-file=.env src/index.ts",
     "build": "tsc",
-    "start": "env -u DATABASE_URL -u DATABASE_URL_UNPOOLED node --env-file=.env dist/index.js",
+    "start": "node dist/index.js",
     "db:generate": "prisma generate",
     "db:migrate": "env -u DATABASE_URL -u DATABASE_URL_UNPOOLED prisma migrate deploy",
     "db:migrate:dev": "env -u DATABASE_URL -u DATABASE_URL_UNPOOLED prisma migrate dev",
