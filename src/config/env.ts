@@ -17,6 +17,20 @@ const envSchema = z.object({
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),
+  /** Public website origin, used to build links in emails (reset password, invites). */
+  APP_BASE_URL: z.string().url().default("http://localhost:3000"),
+  /** Where escalations (failed certificate verifications) are sent. Comma-separated. */
+  ADMIN_NOTIFY_EMAIL: z.string().optional(),
+  /** SMTP transport. When SMTP_HOST is empty, emails are logged instead of sent. */
+  SMTP_HOST: z.string().optional(),
+  SMTP_PORT: z.coerce.number().int().positive().default(587),
+  SMTP_SECURE: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
+  SMTP_USER: z.string().optional(),
+  SMTP_PASS: z.string().optional(),
+  MAIL_FROM: z.string().default("TchristsFoM <no-reply@tchrists.com>"),
   NEON_BRANCH: z.string().optional(),
   NEON_BRANCH_ID: z.string().optional(),
 });

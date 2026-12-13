@@ -1,6 +1,9 @@
 import { Router } from "express";
 import { z } from "zod";
+import { env } from "../../config/env.js";
 import { asyncHandler } from "../../lib/async-handler.js";
+import { logger } from "../../lib/logger.js";
+import { renderDetails, sendMail } from "../../lib/mailer.js";
 import { randomToken, sha256 } from "../../lib/crypto.js";
 import { AppError } from "../../lib/errors.js";
 import { toLowerEmail } from "../../lib/normalize.js";
@@ -68,8 +71,35 @@ usersRouter.post(
       },
     });
 
-    // Return invite token once so admin can share the link (dev/ops).
-    res.status(201).json({ user, inviteToken: token });
+    const link = `${env.APP_BASE_URL.replace(/\/$/, "")}/admin/accept-invite?token=${encodeURIComponent(token)}`;
+    const { text, html } = renderDetails(
+      "You're invited to TchristsFoM admin",
+      `${req.user!.email} invited you to the TchristsFoM admin panel as ${body.role}. Open the link below to choose your password. The link expires in 7 days.`,
+      [
+        ["Name", user.name],
+        ["Email", user.email],
+        ["Role", user.role],
+        ["Accept invite", link],
+      ],
+    );
+
+    let inviteEmailSent = false;
+    try {
+      inviteEmailSent = (
+        await sendMail({
+          to: user.email,
+          subject: "Your TchristsFoM admin invite",
+          text,
+          html,
+        })
+      ).sent;
+    } catch (err) {
+      logger.error({ err, userId: user.id }, "Failed to send invite email");
+    }
+
+    // The token is still returned once so the admin can share the link by hand
+    // if the email did not go out.
+    res.status(201).json({ user, inviteToken: token, inviteEmailSent });
   }),
 );
 

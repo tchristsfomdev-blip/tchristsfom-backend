@@ -45,6 +45,12 @@ All other routes live under `/v1`.
 | `VERIFY_RATE_LIMIT_IP_PER_MIN` | Default 30 |
 | `VERIFY_RATE_LIMIT_EMAIL_PER_HOUR` | Default 5 |
 | `LOGIN_RATE_LIMIT_*` | Default 10 / 15 minutes |
+| `APP_BASE_URL` | Public site URL used in email links (`https://www.tchrists.com` in production) |
+| `ADMIN_NOTIFY_EMAIL` | Admin inbox(es) for verification escalations, comma-separated |
+| `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` | Outgoing mail. Empty `SMTP_HOST` in development logs emails instead of sending |
+| `MAIL_FROM` | Sender, e.g. `TchristsFoM <no-reply@tchrists.com>` |
+
+In production the API logs an error at startup if SMTP, `ADMIN_NOTIFY_EMAIL` or an https `APP_BASE_URL` is missing.
 
 The process **exits on boot** if env validation fails.
 
@@ -67,6 +73,7 @@ Business outcomes always return **HTTP 200** with `{ reference, status, checkedA
 - Validation failures → 400
 - Rate limits → 429 (30/min/IP, 5/hour/email)
 - Never stores DOB or fullName input on `VerificationEvent`
+- **Escalation:** every `not_verified` or `unable_to_process` result emails `ADMIN_NOTIFY_EMAIL` with the reference, reason, requester details and the student details entered (Reply-To is the requester). The details are emailed, not stored. If the website cannot reach this API at all, the website sends the same escalation itself.
 
 ### Retention purge (Render Cron)
 
@@ -85,6 +92,8 @@ Deletes `verification_events` older than **24 months**. On Render, add a Cron Jo
 | POST | `/v1/auth/logout` | Revokes refresh token(s) |
 | POST | `/v1/auth/change-password` | Min 10 chars; revokes other sessions |
 | POST | `/v1/auth/accept-invite` | Completes invite |
+| POST | `/v1/auth/forgot-password` | `{ email }` → always `{ ok: true }`; emails a 1-hour reset link to active users |
+| POST | `/v1/auth/reset-password` | `{ token, password }`; single-use (token is tied to the current password); signs out other sessions |
 
 ## Admin API (Bearer access token)
 
@@ -98,10 +107,14 @@ List endpoints: `{ data, page, pageSize, total }` (page 1, pageSize 20, max 100)
 | Activity | `GET /v1/admin/students/:id/activity` |
 | Programmes | `GET/POST/PATCH /v1/admin/certifications` |
 | Register | `GET /v1/admin/register`, `GET /v1/admin/register/export.xlsx` |
-| Certificates | `GET preview-data`, `POST issue`, `POST bulk-issue` |
+| Certificates | `GET preview-data`, `GET :recordId/pdf`, `POST issue`, `POST bulk-issue` |
 | Terms | `GET /`, `GET /current`, `POST /draft`, `PATCH /:id`, `POST /:id/publish` |
 | Settings | `GET/PATCH /v1/admin/settings` |
-| Users | `GET /`, `POST /invite`, `PATCH /:id` |
+| Users | `GET /`, `POST /invite` (emails the invite link; returns `inviteEmailSent`), `PATCH /:id` |
+
+### Certificate PDF
+
+`GET /v1/admin/certificates/:recordId/pdf` returns the official A4 certificate as a PDF built on the server (pdfkit) from the saved record and org signatory settings, so it renders the same in every browser. Artwork lives in `assets/certificate/` (copied from the website's `public/images/certificate/`; keep them in sync). Records that are not issued are stamped **DRAFT – NOT ISSUED**; revoked records are stamped **REVOKED**.
 
 ### Roles
 
@@ -150,7 +163,7 @@ npm run db:migrate:dev
 
 ## Assumptions
 
-1. **Spec truncation**: The brief cut off at PDF generation. PDF generation is **skipped** (stub in `src/modules/certificates/pdf.ts`); the frontend should use `GET /v1/admin/certificates/preview-data`.
+1. **Certificate PDF**: generated server-side in `src/modules/certificates/pdf.ts`, mirroring the website's certificate preview layout.
 2. **Terms / settings / users** APIs were inferred from the data model and permission matrix as admin-only.
 3. **Password hashing**: argon2id (not bcrypt).
 4. **Invite flow**: `POST /v1/admin/users/invite` returns `{ user, inviteToken }` once; the admin shares the token for `POST /v1/auth/accept-invite`. Invites expire in 7 days.

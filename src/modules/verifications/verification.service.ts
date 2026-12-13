@@ -2,6 +2,7 @@ import type { VerificationStatus } from "@prisma/client";
 import { randomAlphanumeric } from "../../lib/crypto.js";
 import { parseIsoDateOnly } from "../../lib/dates.js";
 import { logger } from "../../lib/logger.js";
+import { escalateVerification } from "./verification.escalation.js";
 import { normalizeKey, normalizeWhitespace } from "../../lib/normalize.js";
 import { prisma } from "../../lib/prisma.js";
 import type { VerificationBody } from "./verification.schemas.js";
@@ -98,9 +99,11 @@ export async function verifyStudent(
 
     let status: VerificationStatus = "not_verified";
     let matchedStudentId: string | null = null;
+    let reason = "No student record matches this student ID and date of birth.";
 
     if (matches.length > 1) {
       status = "unable_to_process";
+      reason = "More than one student record has this student ID.";
     } else if (matches.length === 1) {
       const row = matches[0]!;
       const nameOk = normalizeKey(row.name) === fullNameNorm;
@@ -114,6 +117,12 @@ export async function verifyStudent(
         matchedStudentId = row.id;
       } else {
         status = "not_verified";
+        const mismatches = [
+          !nameOk && "name does not match",
+          !dobOk && "date of birth does not match",
+          !activeOk && "student record is inactive",
+        ].filter(Boolean);
+        reason = `A student record has this ID, but the ${mismatches.join(", ")}.`;
       }
     }
 
@@ -122,6 +131,10 @@ export async function verifyStudent(
       status,
       studentId: matchedStudentId,
     });
+
+    if (status !== "verified") {
+      escalateVerification({ body, reference, status, checkedAt, ip, reason });
+    }
 
     // Approximate constant timing for match vs no-match paths
     const elapsed = Date.now() - started;
@@ -133,6 +146,14 @@ export async function verifyStudent(
     await persistEvent({
       ...baseEvent,
       status: "unable_to_process",
+    });
+    escalateVerification({
+      body,
+      reference,
+      status: "unable_to_process",
+      checkedAt,
+      ip,
+      reason: "The verification service hit an internal error (for example, the database was unreachable).",
     });
     return { reference, status: "unable_to_process", checkedAt };
   }

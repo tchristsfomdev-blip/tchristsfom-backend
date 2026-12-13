@@ -7,9 +7,11 @@ import { toLowerEmail } from "../../lib/normalize.js";
 import {
   acceptInviteSchema,
   changePasswordSchema,
+  forgotPasswordSchema,
   loginSchema,
   logoutSchema,
   refreshSchema,
+  resetPasswordSchema,
 } from "./auth.schemas.js";
 import * as authService from "./auth.service.js";
 
@@ -80,5 +82,36 @@ authRouter.post(
     const body = acceptInviteSchema.parse(req.body);
     const result = await authService.acceptInvite(body.token, body.password);
     res.json(result);
+  }),
+);
+
+const passwordResetLimiter = rateLimit({
+  windowMs: env.LOGIN_RATE_LIMIT_WINDOW_MS,
+  max: 5,
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: false,
+  keyGenerator: (req) => req.ip ?? "unknown",
+  message: { error: "Too many password reset requests" },
+});
+
+authRouter.post(
+  "/forgot-password",
+  passwordResetLimiter,
+  asyncHandler(async (req, res) => {
+    const body = forgotPasswordSchema.parse(req.body);
+    await authService.requestPasswordReset(body.email);
+    // Same answer whether or not the account exists.
+    res.json({ ok: true });
+  }),
+);
+
+authRouter.post(
+  "/reset-password",
+  passwordResetLimiter,
+  asyncHandler(async (req, res) => {
+    const body = resetPasswordSchema.parse(req.body);
+    await authService.resetPassword(body.token, body.password);
+    res.json({ ok: true });
   }),
 );

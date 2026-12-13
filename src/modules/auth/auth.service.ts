@@ -6,7 +6,14 @@ import {
   verifyPassword,
 } from "../../lib/crypto.js";
 import { AppError } from "../../lib/errors.js";
-import { refreshExpiresAt, signAccessToken } from "../../lib/jwt.js";
+import { env } from "../../config/env.js";
+import {
+  refreshExpiresAt,
+  signAccessToken,
+  signResetToken,
+  verifyResetToken,
+} from "../../lib/jwt.js";
+import { renderDetails, sendMailInBackground } from "../../lib/mailer.js";
 import { toLowerEmail } from "../../lib/normalize.js";
 
 const GENERIC_LOGIN_ERROR = "Invalid email or password";
@@ -157,4 +164,63 @@ export async function acceptInvite(token: string, password: string) {
   });
 
   return issueTokenPair(updated);
+}
+
+function passwordFingerprint(passwordHash: string): string {
+  return sha256(passwordHash).slice(0, 24);
+}
+
+/**
+ * Emails a reset link to an active user. Always resolves the same way so the
+ * response does not reveal whether the email belongs to an account.
+ */
+export async function requestPasswordReset(email: string) {
+  const user = await prisma.user.findUnique({
+    where: { email: toLowerEmail(email) },
+  });
+  if (!user || user.status !== "active" || !user.passwordHash) return;
+
+  const token = signResetToken(user.id, passwordFingerprint(user.passwordHash));
+  const link = `${env.APP_BASE_URL.replace(/\/$/, "")}/admin/reset-password?token=${encodeURIComponent(token)}`;
+  const { text, html } = renderDetails(
+    "Reset your TchristsFoM admin password",
+    "Someone asked to reset the password for this admin account. Open the link below within 1 hour to choose a new password. If it wasn't you, ignore this email; your password stays the same.",
+    [
+      ["Account", user.email],
+      ["Reset link", link],
+    ],
+  );
+  sendMailInBackground(
+    { to: user.email, subject: "Reset your TchristsFoM admin password", text, html },
+    { userId: user.id },
+  );
+}
+
+export async function resetPassword(token: string, password: string) {
+  const invalid = () => new AppError(400, "This reset link is invalid or has expired");
+  let payload;
+  try {
+    payload = verifyResetToken(token);
+  } catch {
+    throw invalid();
+  }
+
+  const user = await prisma.user.findUnique({ where: { id: payload.sub } });
+  if (
+    !user ||
+    user.status !== "active" ||
+    !user.passwordHash ||
+    passwordFingerprint(user.passwordHash) !== payload.pf
+  ) {
+    throw invalid();
+  }
+
+  const passwordHash = await hashPassword(password);
+  await prisma.$transaction([
+    prisma.user.update({ where: { id: user.id }, data: { passwordHash } }),
+    prisma.refreshToken.updateMany({
+      where: { userId: user.id, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+  ]);
 }

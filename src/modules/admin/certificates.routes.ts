@@ -4,6 +4,7 @@ import { asyncHandler } from "../../lib/async-handler.js";
 import { AppError } from "../../lib/errors.js";
 import { prisma } from "../../lib/prisma.js";
 import { requireAuth, requireStaff } from "../../middleware/auth.js";
+import { generateCertificatePdf } from "../certificates/pdf.js";
 import * as studentsService from "./students.service.js";
 
 export const certificatesRouter = Router();
@@ -45,6 +46,50 @@ certificatesRouter.get(
         accreditation: settings?.signatoryAccreditation ?? "",
       },
     });
+  }),
+);
+
+/** Official certificate as an A4 PDF, built from the saved record. */
+certificatesRouter.get(
+  "/:recordId/pdf",
+  asyncHandler(async (req, res) => {
+    const record = await prisma.studentCertification.findFirst({
+      where: { id: req.params.recordId!, deletedAt: null },
+      include: { certification: true, student: true },
+    });
+    if (!record || record.student.deletedAt) {
+      throw new AppError(404, "Certificate record not found");
+    }
+    const settings = await prisma.orgSettings.findUnique({ where: { id: 1 } });
+
+    const stamp =
+      record.status === "revoked"
+        ? "revoked"
+        : record.status === "issued" || record.status === "active"
+          ? null
+          : "draft";
+
+    const pdf = await generateCertificatePdf({
+      studentName: record.student.name,
+      certification: record.certification.title,
+      duration: record.duration,
+      completionDate: record.completionDate.toISOString().slice(0, 10),
+      certificateNo: record.certificateNo,
+      cpdRef: record.cpdRef || settings?.defaultCpdRef || "",
+      signatories: {
+        authorised: settings?.signatoryAuthorised ?? "",
+        academic: settings?.signatoryAcademic ?? "",
+        accreditation: settings?.signatoryAccreditation ?? "",
+      },
+      stamp,
+    });
+
+    const safeName = (record.certificateNo || record.id).replace(/[^A-Za-z0-9._-]+/g, "-");
+    res.setHeader("Content-Type", "application/pdf");
+    res.setHeader("Content-Disposition", `attachment; filename="certificate-${safeName}.pdf"`);
+    res.setHeader("Content-Length", String(pdf.length));
+    res.setHeader("Cache-Control", "no-store");
+    res.send(pdf);
   }),
 );
 

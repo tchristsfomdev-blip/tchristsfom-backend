@@ -29,3 +29,28 @@ export function refreshExpiresAt(from = new Date()): Date {
 }
 
 export { REFRESH_TTL_MS };
+
+/**
+ * Password-reset tokens are signed, expire after an hour, and carry a
+ * fingerprint of the current password hash, so they stop working once the
+ * password changes (single use) without any database state.
+ */
+type ResetPayload = { sub: string; pf: string; type: "reset" };
+
+const RESET_TTL = "1h";
+
+export function signResetToken(userId: string, passwordFingerprint: string): string {
+  return jwt.sign(
+    { sub: userId, pf: passwordFingerprint, type: "reset" } satisfies ResetPayload,
+    env.JWT_REFRESH_SECRET,
+    { expiresIn: RESET_TTL },
+  );
+}
+
+export function verifyResetToken(token: string): ResetPayload {
+  const decoded = jwt.verify(token, env.JWT_REFRESH_SECRET) as ResetPayload;
+  if (decoded.type !== "reset" || !decoded.sub || !decoded.pf) {
+    throw new Error("Invalid token type");
+  }
+  return decoded;
+}
