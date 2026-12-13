@@ -20,7 +20,7 @@ const envSchema = z.object({
   /** Public website origin, used to build links in emails (reset password, invites). */
   APP_BASE_URL: z.string().url().default("http://localhost:3000"),
   /** Where escalations (failed certificate verifications) are sent. Comma-separated. */
-  ADMIN_NOTIFY_EMAIL: z.string().optional(),
+  ADMIN_NOTIFY_EMAIL: z.string().default("johnsond@tchrists.com,info@tchrists.com"),
   /** SMTP transport. When SMTP_HOST is empty, emails are logged instead of sent. */
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),

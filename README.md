@@ -46,7 +46,7 @@ All other routes live under `/v1`.
 | `VERIFY_RATE_LIMIT_EMAIL_PER_HOUR` | Default 5 |
 | `LOGIN_RATE_LIMIT_*` | Default 10 / 15 minutes |
 | `APP_BASE_URL` | Public site URL used in email links (`https://www.tchrists.com` in production) |
-| `ADMIN_NOTIFY_EMAIL` | Admin inbox(es) for verification escalations, comma-separated |
+| `ADMIN_NOTIFY_EMAIL` | Admin inboxes for verification escalations, comma-separated. Default `johnsond@tchrists.com,info@tchrists.com` |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` | Outgoing mail. Empty `SMTP_HOST` in development logs emails instead of sending |
 | `MAIL_FROM` | Sender, e.g. `TchristsFoM <no-reply@tchrists.com>` |
 
