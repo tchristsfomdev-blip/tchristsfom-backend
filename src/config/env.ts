@@ -21,6 +21,15 @@ const envSchema = z.object({
   APP_BASE_URL: z.string().url().default("http://localhost:3000"),
   /** Where escalations (failed certificate verifications) are sent. Comma-separated. */
   ADMIN_NOTIFY_EMAIL: z.string().default("johnsond@tchrists.com,info@tchrists.com"),
+  /**
+   * Whether the API itself emails escalations. Off by default: the website
+   * (Vercel) sends them instead, because the API's host blocks outgoing SMTP.
+   * Set to "true" only if the website stops sending them, or both will arrive.
+   */
+  VERIFICATION_ESCALATION_EMAIL: z
+    .enum(["true", "false"])
+    .default("false")
+    .transform((v) => v === "true"),
   /** SMTP transport. When SMTP_HOST is empty, emails are logged instead of sent. */
   SMTP_HOST: z.string().optional(),
   SMTP_PORT: z.coerce.number().int().positive().default(587),
@@ -31,6 +40,13 @@ const envSchema = z.object({
   SMTP_USER: z.string().optional(),
   SMTP_PASS: z.string().optional(),
   MAIL_FROM: z.string().default("TchristsFoM <no-reply@tchrists.com>"),
+  /**
+   * Mail relay on the website (Vercel), e.g. https://www.tchrists.com/api/internal/mail.
+   * When set with MAIL_RELAY_SECRET, every email goes through it instead of SMTP,
+   * because Render blocks outgoing SMTP. MAIL_RELAY_SECRET must match the website's.
+   */
+  MAIL_RELAY_URL: z.string().url().optional(),
+  MAIL_RELAY_SECRET: z.string().min(32).optional(),
   NEON_BRANCH: z.string().optional(),
   NEON_BRANCH_ID: z.string().optional(),
 });

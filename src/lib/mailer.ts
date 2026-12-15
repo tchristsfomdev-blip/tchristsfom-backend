@@ -25,8 +25,46 @@ function getTransporter(): Transporter | null {
   return transporter;
 }
 
+/** True when emails go through the website's mail relay (see MAIL_RELAY_URL). */
+export function isRelayConfigured(): boolean {
+  return Boolean(env.MAIL_RELAY_URL && env.MAIL_RELAY_SECRET);
+}
+
 export function isMailConfigured(): boolean {
-  return Boolean(env.SMTP_HOST);
+  return isRelayConfigured() || Boolean(env.SMTP_HOST);
+}
+
+const RELAY_TIMEOUT_MS = 20_000;
+
+/** Posts the message to the website, which sends it through Zoho. */
+async function sendViaRelay(message: MailMessage): Promise<SendResult> {
+  const response = await fetch(env.MAIL_RELAY_URL!, {
+    method: "POST",
+    headers: {
+      Authorization: `Bearer ${env.MAIL_RELAY_SECRET}`,
+      "Content-Type": "application/json",
+      Accept: "application/json",
+    },
+    body: JSON.stringify({
+      to: message.to,
+      subject: message.subject,
+      text: message.text,
+      html: message.html,
+      replyTo: message.replyTo,
+    }),
+    signal: AbortSignal.timeout(RELAY_TIMEOUT_MS),
+  });
+  if (!response.ok) {
+    let detail = "";
+    try {
+      const body = (await response.json()) as { error?: unknown };
+      if (typeof body.error === "string") detail = `: ${body.error}`;
+    } catch {
+      // Body was not JSON.
+    }
+    throw new Error(`Mail relay answered HTTP ${response.status}${detail}`);
+  }
+  return { sent: true };
 }
 
 /** Admin addresses that receive escalations. */
@@ -38,11 +76,13 @@ export function adminRecipients(): string[] {
 }
 
 /**
- * Sends an email. Without SMTP configured, the message is written to the log
- * (development) and reported as not sent. Throws only if SMTP is configured
- * and the provider rejects the message.
+ * Sends an email: through the website's mail relay when MAIL_RELAY_URL is
+ * set, otherwise over SMTP. With neither configured, the message is written to the log
+ * (development) and reported as not sent. Throws if the relay or the SMTP
+ * provider rejects the message.
  */
 export async function sendMail(message: MailMessage): Promise<SendResult> {
+  if (isRelayConfigured()) return sendViaRelay(message);
   const transport = getTransporter();
   if (!transport) {
     if (env.NODE_ENV === "production") {

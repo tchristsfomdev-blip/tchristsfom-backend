@@ -47,10 +47,12 @@ All other routes live under `/v1`.
 | `LOGIN_RATE_LIMIT_*` | Default 10 / 15 minutes |
 | `APP_BASE_URL` | Public site URL used in email links (`https://www.tchrists.com` in production) |
 | `ADMIN_NOTIFY_EMAIL` | Admin inboxes for verification escalations, comma-separated. Default `johnsond@tchrists.com,info@tchrists.com` |
+| `VERIFICATION_ESCALATION_EMAIL` | `false` (default): the website sends escalation emails, because Render blocks outgoing SMTP. `true`: this API sends them too (expect duplicates while the website also does) |
 | `SMTP_HOST` / `SMTP_PORT` / `SMTP_SECURE` / `SMTP_USER` / `SMTP_PASS` | Outgoing mail. Empty `SMTP_HOST` in development logs emails instead of sending |
 | `MAIL_FROM` | Sender, e.g. `TchristsFoM <no-reply@tchrists.com>` |
+| `MAIL_RELAY_URL` / `MAIL_RELAY_SECRET` | **Production (Render):** send all email through the website, because Render blocks outgoing SMTP. URL `https://www.tchrists.com/api/internal/mail`; the secret (32+ characters) must equal the website's `MAIL_RELAY_SECRET`. When both are set, SMTP settings are ignored |
 
-In production the API logs an error at startup if SMTP, `ADMIN_NOTIFY_EMAIL` or an https `APP_BASE_URL` is missing.
+In production the API logs an error at startup if SMTP or an https `APP_BASE_URL` is missing (and `ADMIN_NOTIFY_EMAIL`, when `VERIFICATION_ESCALATION_EMAIL=true`).
 
 The process **exits on boot** if env validation fails.
 
@@ -73,7 +75,7 @@ Business outcomes always return **HTTP 200** with `{ reference, status, checkedA
 - Validation failures → 400
 - Rate limits → 429 (30/min/IP, 5/hour/email)
 - Never stores DOB or fullName input on `VerificationEvent`
-- **Escalation:** every `not_verified` or `unable_to_process` result emails `ADMIN_NOTIFY_EMAIL` with the reference, reason, requester details and the student details entered (Reply-To is the requester). The details are emailed, not stored. If the website cannot reach this API at all, the website sends the same escalation itself.
+- **Escalation:** every `not_verified` or `unable_to_process` result is emailed to the admin inboxes with the reference, requester details and the student details entered (Reply-To is the requester). The **website** sends these emails, including when it cannot reach this API at all. This API only sends them itself when `VERIFICATION_ESCALATION_EMAIL=true`. The details are emailed, not stored.
 
 ### Retention purge (Render Cron)
 

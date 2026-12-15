@@ -8,10 +8,13 @@ import { prisma } from "./lib/prisma.js";
 function warnOnRiskyConfig() {
   if (env.NODE_ENV !== "production") return;
   if (!isMailConfigured()) {
-    logger.error("SMTP_HOST is not set: password resets, invites and verification escalations will not be emailed");
+    logger.error("Neither MAIL_RELAY_URL/MAIL_RELAY_SECRET nor SMTP_HOST is set: password resets and invites will not be emailed");
   }
-  if (adminRecipients().length === 0) {
+  if (env.VERIFICATION_ESCALATION_EMAIL && adminRecipients().length === 0) {
     logger.error("ADMIN_NOTIFY_EMAIL is not set: failed certificate verifications will not be escalated");
+  }
+  if (Boolean(env.MAIL_RELAY_URL) !== Boolean(env.MAIL_RELAY_SECRET)) {
+    logger.error("Set both MAIL_RELAY_URL and MAIL_RELAY_SECRET to send email through the website; one is missing");
   }
   if (!env.APP_BASE_URL.startsWith("https://")) {
     logger.error({ APP_BASE_URL: env.APP_BASE_URL }, "APP_BASE_URL should be the public https site URL; email links will be wrong");
