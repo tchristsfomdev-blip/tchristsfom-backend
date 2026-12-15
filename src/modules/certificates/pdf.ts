@@ -73,21 +73,40 @@ export function formatCertificateDate(iso: string): string {
   return `${d}-${MONTHS[Number(m) - 1]}-${y!.slice(-2)}`;
 }
 
+/**
+ * Lines under each signature, as on the approved certificate (Sample Final.pdf).
+ * The last line of each column is printed bold. Org settings override the
+ * first two columns when set (one value per line).
+ */
+export const SIGNATURE_LINES = {
+  authorised: [
+    "TchristsFoM International Consultants Pvt Ltd.",
+    "Model Wellness & Leadership Academy",
+    "RABGA: IND/82525/JD-aplcert",
+  ],
+  academic: [
+    "RA British Global Academy- TchristsFoM",
+    "International Consultants Consortium",
+    "UKLRS:155425",
+  ],
+  accreditation: ["RABGA: ind/82525/jd-aplcert", "UKLRS:155425", "UKRLP:10081887"],
+};
+
 function splitOrgLines(value: string, fallback: string[]): string[] {
   const text = value.trim();
   if (!text) return fallback;
   const parts = text
-    .split(/\n|(?<=Ltd\.)\s+|(?<=Academy)\s*[-–—]\s*/i)
+    .split(/\n/)
     .map((part) => part.trim())
     .filter(Boolean);
-  return (parts.length ? parts : fallback).slice(0, 2);
+  return (parts.length ? parts : fallback).slice(0, 4);
 }
 
-function splitCpdLines(value: string): string[] {
-  return value
-    .split(/\s*\/\s*|\n/)
-    .map((part) => part.trim())
-    .filter(Boolean);
+/** Signature-column line: the last line is bold and a little larger. */
+function lineStyle(last: boolean, width: number) {
+  return last
+    ? { font: "bodyBold", size: 7.5, width }
+    : { font: "body", size: 6, width };
 }
 
 /** Draws centred text that wraps within `width`; returns the y after it. */
@@ -217,13 +236,22 @@ export async function generateCertificatePdf(input: CertificatePdfInput): Promis
   }
   y += doc.currentLineHeight(true) + mm(1.5);
 
+  // Certificate number centred in a thin lined box
+  // (as on the approved certificate, Sample Final.pdf).
   const certLabel = "Certificate No.: ";
   const certValue = input.certificateNo.trim() || "—";
   const certWidth = doc.font("body").widthOfString(certLabel) + doc.font("bodyBold").widthOfString(certValue);
-  x = Math.max(mm(10), (PAGE_W - certWidth) / 2);
-  doc.font("body").fillColor(MUTED).text(certLabel, x, y, { lineBreak: false });
+  const boxPadX = mm(3);
+  const boxW = Math.min(PAGE_W - mm(40), Math.max(mm(77), certWidth + boxPadX * 2));
+  const boxH = mm(7.5);
+  const boxX = (PAGE_W - boxW) / 2;
+  const boxTop = y + mm(2.5);
+  doc.rect(boxX, boxTop, boxW, boxH).lineWidth(0.4).strokeColor("#8a909a").stroke();
+  const textY = boxTop + (boxH - doc.font("body").currentLineHeight()) / 2 + 0.5;
+  x = boxX + Math.max(boxPadX, (boxW - certWidth) / 2);
+  doc.font("body").fillColor(MUTED).text(certLabel, x, textY, { lineBreak: false });
   x += doc.font("body").widthOfString(certLabel);
-  doc.font("bodyBold").fillColor(NAVY).text(certValue, x, y, { lineBreak: false });
+  doc.font("bodyBold").fillColor(NAVY).text(certValue, x, textY, { lineBreak: false });
 
   // ----- Bottom: footer logos, then signatures above them -----
   const footerW = PAGE_W - mm(20) - mm(5);
@@ -240,16 +268,18 @@ export async function generateCertificatePdf(input: CertificatePdfInput): Promis
     {
       image: "sign-authorised.png",
       title: "AUTHORISED SIGNATORY",
-      lines: splitOrgLines(input.signatories.authorised, [
-        "TchristsFoM International Consultants Pvt Ltd.",
-        "Model Wellness & Leadership Academy",
-      ]),
+      lines: splitOrgLines(input.signatories.authorised, SIGNATURE_LINES.authorised),
     },
-    { image: "sign-academic.png", title: "ACADEMIC / PROGRAMME HEAD", lines: [] as string[] },
+    {
+      image: "sign-academic.png",
+      title: "ACADEMIC / PROGRAMME HEAD",
+      lines: splitOrgLines(input.signatories.academic, SIGNATURE_LINES.academic),
+    },
     {
       image: "sign-accreditation.png",
       title: "CPD / ACCREDITATION REFERENCE",
-      lines: splitCpdLines(input.cpdRef || ""),
+      // Fixed, as on the approved certificate; not editable per certificate.
+      lines: SIGNATURE_LINES.accreditation,
     },
   ];
 
@@ -258,7 +288,10 @@ export async function generateCertificatePdf(input: CertificatePdfInput): Promis
     mm(14) + mm(0.6) + mm(0.3) + mm(0.6) +
     heightOf(doc, col.title, { font: "bodyBold", size: 6.5, width: textW, spacing: 0.2 }) +
     col.lines.reduce(
-      (sum, line) => sum + mm(0.6) + heightOf(doc, line, { font: "body", size: 6, width: textW }),
+      (sum, line, i) =>
+        sum +
+        mm(0.6) +
+        heightOf(doc, line, lineStyle(i === col.lines.length - 1, textW)),
       0,
     );
   const signsH = Math.max(...columns.map(colHeight));
@@ -287,12 +320,14 @@ export async function generateCertificatePdf(input: CertificatePdfInput): Promis
     doc.font("bodyBold").fontSize(6.5).fillColor(NAVY)
       .text(col.title, left + mm(1), cy, { width: textW, align: "center", characterSpacing: 0.2 });
     cy = doc.y;
-    for (const line of col.lines) {
-      cy += mm(0.6);
-      doc.font("body").fontSize(6).fillColor(MUTED)
+    col.lines.forEach((line, i) => {
+      const last = i === col.lines.length - 1;
+      const style = lineStyle(last, textW);
+      cy += mm(last ? 0.9 : 0.4);
+      doc.font(style.font).fontSize(style.size).fillColor(last ? NAVY : MUTED)
         .text(line, left + mm(1), cy, { width: textW, align: "center" });
       cy = doc.y;
-    }
+    });
   });
 
   // Status stamp for anything that is not a currently valid certificate.
