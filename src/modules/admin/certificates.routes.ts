@@ -39,6 +39,7 @@ certificatesRouter.get(
       duration: record.duration,
       completionDate: record.completionDate.toISOString().slice(0, 10),
       certificateNo: record.certificateNo,
+      studentId: student.studentId ?? "",
       cpdRef: record.cpdRef,
       signatories: {
         authorised: settings?.signatoryAuthorised ?? "",
@@ -75,6 +76,7 @@ certificatesRouter.get(
       duration: record.duration,
       completionDate: record.completionDate.toISOString().slice(0, 10),
       certificateNo: record.certificateNo,
+      studentId: record.student.studentId,
       cpdRef: record.cpdRef || settings?.defaultCpdRef || "",
       signatories: {
         authorised: settings?.signatoryAuthorised ?? "",

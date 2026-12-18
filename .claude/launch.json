@@ -12,6 +12,12 @@
       "runtimeExecutable": "npm",
       "runtimeArgs": ["--prefix", "/Volumes/Santo personal/websites by stefin/tchrists-foM", "run", "dev"],
       "port": 3000
+    },
+    {
+      "name": "frontend-nomail",
+      "runtimeExecutable": "env",
+      "runtimeArgs": ["SMTP_HOST=disabled.invalid", "MAIL_RELAY_SECRET=local-test-relay-secret-0123456789abcdef","VERIFICATION_API_URL=http://127.0.0.1:9/v1/verifications", "npm", "--prefix", "/Volumes/Santo personal/websites by stefin/tchrists-foM", "run", "dev", "--", "--port", "3010"],
+      "port": 3010
     }
   ]
 }

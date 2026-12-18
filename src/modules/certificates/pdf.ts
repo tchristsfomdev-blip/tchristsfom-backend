@@ -17,6 +17,8 @@ export type CertificatePdfInput = {
   duration: string;
   completionDate: string; // YYYY-MM-DD
   certificateNo: string;
+  /** The student's own ID (Student.studentId), shown beside the certificate number. */
+  studentId?: string | null;
   cpdRef: string;
   signatories: {
     authorised: string;
@@ -236,22 +238,42 @@ export async function generateCertificatePdf(input: CertificatePdfInput): Promis
   }
   y += doc.currentLineHeight(true) + mm(1.5);
 
-  // Certificate number centred in a thin lined box
-  // (as on the approved certificate, Sample Final.pdf).
-  const certLabel = "Certificate No.: ";
-  const certValue = input.certificateNo.trim() || "—";
-  const certWidth = doc.font("body").widthOfString(certLabel) + doc.font("bodyBold").widthOfString(certValue);
+  // "Student ID: X  /  Certificate No.: Y" centred in a thin lined box
+  // (as on the approved certificate format).
+  const idParts: [string, string][] = [
+    ["Student ID: ", input.studentId?.trim() || "—"],
+    ["     /     Certificate No.: ", input.certificateNo.trim() || "—"],
+  ];
   const boxPadX = mm(3);
-  const boxW = Math.min(PAGE_W - mm(40), Math.max(mm(77), certWidth + boxPadX * 2));
+  const boxMaxW = PAGE_W - mm(40);
+  // Shrink the text (not below 8pt) if a long certificate number would overflow the box.
+  let idSize = 11;
+  const idWidth = () => {
+    doc.fontSize(idSize);
+    return idParts.reduce(
+      (sum, [label, value]) =>
+        sum + doc.font("body").widthOfString(label) + doc.font("bodyBold").widthOfString(value),
+      0,
+    );
+  };
+  let certWidth = idWidth();
+  while (certWidth + boxPadX * 2 > boxMaxW && idSize > 8) {
+    idSize -= 0.5;
+    certWidth = idWidth();
+  }
+  const boxW = Math.min(boxMaxW, Math.max(mm(77), certWidth + boxPadX * 2));
   const boxH = mm(7.5);
   const boxX = (PAGE_W - boxW) / 2;
   const boxTop = y + mm(2.5);
   doc.rect(boxX, boxTop, boxW, boxH).lineWidth(0.4).strokeColor("#8a909a").stroke();
-  const textY = boxTop + (boxH - doc.font("body").currentLineHeight()) / 2 + 0.5;
+  const textY = boxTop + (boxH - doc.font("body").fontSize(idSize).currentLineHeight()) / 2 + 0.5;
   x = boxX + Math.max(boxPadX, (boxW - certWidth) / 2);
-  doc.font("body").fillColor(MUTED).text(certLabel, x, textY, { lineBreak: false });
-  x += doc.font("body").widthOfString(certLabel);
-  doc.font("bodyBold").fillColor(NAVY).text(certValue, x, textY, { lineBreak: false });
+  for (const [label, value] of idParts) {
+    doc.font("body").fontSize(idSize).fillColor(MUTED).text(label, x, textY, { lineBreak: false });
+    x += doc.widthOfString(label);
+    doc.font("bodyBold").fillColor(NAVY).text(value, x, textY, { lineBreak: false });
+    x += doc.widthOfString(value);
+  }
 
   // ----- Bottom: footer logos, then signatures above them -----
   const footerW = PAGE_W - mm(20) - mm(5);
